@@ -1,0 +1,107 @@
+---
+title: "Abalone Age Prediction"
+author: "Marine Biologist"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+# Check if packages are installed, if not, install them (commented out to avoid auto-installing without permission, but good for reproducibility)
+# install.packages(c("tidyverse", "corrplot", "caret"))
+library(tidyverse)
+library(corrplot)
+library(caret)
+```
+
+## Introduction
+
+This project analyzes the Abalone dataset from the UCI Machine Learning Repository. The goal is to predict the age of abalone from physical measurements. The age of abalone is determined by cutting the shell through the cone, staining it, and counting the number of rings through a microscope -- a boring and time-consuming task. Other measurements, which are easier to obtain, are used to predict the age.
+
+## Data Loading
+
+We will download the dataset directly from the UCI repository.
+
+```{r load-data}
+url <- "https://archive.ics.uci.edu/ml/machine-learning-databases/abalone/abalone.data"
+# Column names from the dataset documentation
+col_names <- c("Sex", "Length", "Diameter", "Height", "Whole_weight", 
+               "Shucked_weight", "Viscera_weight", "Shell_weight", "Rings")
+
+abalone <- read.csv(url, header = FALSE, col.names = col_names)
+head(abalone)
+```
+
+## Data Engineering
+
+We'll check for missing values and ensure data types are correct. We also add a calculated column for Age (Rings + 1.5).
+
+```{r data-engineering}
+# Check structure
+str(abalone)
+
+# Check for missing values
+sum(is.na(abalone))
+
+# Add Age column (Rings + 1.5 gives age in years)
+abalone <- abalone %>%
+  mutate(Age = Rings + 1.5)
+
+# Convert Sex to factor
+abalone$Sex <- as.factor(abalone$Sex)
+summary(abalone)
+```
+
+## Exploratory Data Analysis (EDA)
+
+Let's look at the distribution of the target variable (Rings/Age) and its relationship with other variables.
+
+```{r eda}
+# Distribution of Age
+ggplot(abalone, aes(x = Age)) +
+  geom_histogram(binwidth = 1, fill = "skyblue", color = "black") +
+  theme_minimal() +
+  labs(title = "Distribution of Abalone Age", x = "Age (Years)", y = "Count")
+
+# Boxplot of Age by Sex
+ggplot(abalone, aes(x = Sex, y = Age, fill = Sex)) +
+  geom_boxplot() +
+  theme_minimal() +
+  labs(title = "Age Distribution by Sex")
+
+# Correlation Matrix (numeric only)
+numeric_cols <- abalone %>% select_if(is.numeric)
+corrplot(cor(numeric_cols), method = "circle")
+```
+
+## Machine Learning: Predicting Age
+
+We will use a Linear Regression model as a baseline to predict the age based on physical measurements.
+
+```{r model}
+# Split data into training and testing sets
+set.seed(123)
+trainIndex <- createDataPartition(abalone$Age, p = .8, 
+                                  list = FALSE, 
+                                  times = 1)
+abaloneTrain <- abalone[ trainIndex,]
+abaloneTest  <- abalone[-trainIndex,]
+
+# Train Linear Regression Model
+model_lm <- lm(Age ~ . -Rings, data = abaloneTrain)
+summary(model_lm)
+
+# Make Predictions
+predictions <- predict(model_lm, abaloneTest)
+
+# Evaluate Performance
+rmse <- sqrt(mean((predictions - abaloneTest$Age)^2))
+r2 <- cor(predictions, abaloneTest$Age)^2
+
+cat("RMSE:", rmse, "\n")
+cat("R-squared:", r2, "\n")
+```
+
+## Conclusion
+
+We successfully loaded the data, performed EDA, and built a simple linear regression model. Further improvements could involve using more complex models like Random Forest or Gradient Boosting.
